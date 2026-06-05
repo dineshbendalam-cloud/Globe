@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PGP Glass — Plant Globe</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0B1929; }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #tooltip {
+    position: absolute; display: none;
+    background: rgba(15,30,55,0.95);
+    border: 1px solid #3b82f6;
+    border-radius: 8px; padding: 10px 14px;
+    color: #fff; font-family: Arial, sans-serif;
+    font-size: 12px; pointer-events: none;
+    min-width: 180px; z-index: 10;
+  }
+  #tooltip .t-name  { font-size: 14px; font-weight: bold; color: #fff; margin-bottom: 6px; }
+  #tooltip .t-row   { display: flex; justify-content: space-between; gap: 16px; margin: 2px 0; }
+  #tooltip .t-label { color: #94a3b8; }
+  #tooltip .t-val   { font-weight: bold; }
+  #title {
+    position: absolute; top: 12px; left: 0; right: 0;
+    text-align: center; color: #fff;
+    font-family: Arial, sans-serif; font-size: 15px; font-weight: bold;
+    letter-spacing: 1px; pointer-events: none;
+    text-shadow: 0 0 20px rgba(59,130,246,0.8);
+  }
+  #legend {
+    position: absolute; bottom: 16px; left: 16px;
+    font-family: Arial, sans-serif; font-size: 11px; color: #94a3b8;
+  }
+  #legend .l-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  #legend .l-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  #controls {
+    position: absolute; bottom: 16px; right: 16px;
+    font-family: Arial, sans-serif; font-size: 11px; color: #64748b;
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+<canvas id="globe"></canvas>
+<div id="title">PGP GLASS — GLOBAL PLANT NETWORK</div>
+<div id="tooltip">
+  <div class="t-name" id="tt-name"></div>
+  <div class="t-row"><span class="t-label">City</span><span class="t-val" id="tt-city"></span></div>
+  <div class="t-row"><span class="t-label">Region</span><span class="t-val" id="tt-region"></span></div>
+  <div class="t-row"><span class="t-label">Utilization</span><span class="t-val" id="tt-util"></span></div>
+  <div class="t-row"><span class="t-label">OEE</span><span class="t-val" id="tt-oee"></span></div>
+  <div class="t-row"><span class="t-label">YTD Revenue</span><span class="t-val" id="tt-rev"></span></div>
+</div>
+<div id="legend">
+  <div class="l-row"><div class="l-dot" style="background:#10b981"></div>Utilization ≥ 88%</div>
+  <div class="l-row"><div class="l-dot" style="background:#f59e0b"></div>Utilization 75–87%</div>
+  <div class="l-row"><div class="l-dot" style="background:#ef4444"></div>Utilization &lt; 75%</div>
+</div>
+<div id="controls">Drag to rotate</div>
+
+<script>
+var PLANTS = [
+  { PlantID:'P001', PlantName:'Nashik Plant',    City:'Nashik',    Country:'India',        Region:'APAC', Latitude:20.0059, Longitude:73.7898, Utilization_Pct:0.87, OEE_Pct:0.82, YTD_Revenue_MUSD:24.1 },
+  { PlantID:'P002', PlantName:'Rajkot Plant',    City:'Rajkot',    Country:'India',        Region:'APAC', Latitude:22.3039, Longitude:70.8022, Utilization_Pct:0.91, OEE_Pct:0.78, YTD_Revenue_MUSD:18.6 },
+  { PlantID:'P003', PlantName:'Bhuj Plant',      City:'Bhuj',      Country:'India',        Region:'APAC', Latitude:23.2419, Longitude:69.6669, Utilization_Pct:0.76, OEE_Pct:0.74, YTD_Revenue_MUSD:14.2 },
+  { PlantID:'P004', PlantName:'Kosamba Plant',   City:'Surat',     Country:'India',        Region:'APAC', Latitude:21.4700, Longitude:72.9600, Utilization_Pct:0.83, OEE_Pct:0.81, YTD_Revenue_MUSD:19.8 },
+  { PlantID:'P005', PlantName:'Halol Plant',     City:'Vadodara',  Country:'India',        Region:'APAC', Latitude:22.5100, Longitude:73.4700, Utilization_Pct:0.94, OEE_Pct:0.88, YTD_Revenue_MUSD:12.4 },
+  { PlantID:'P006', PlantName:'Daman Plant',     City:'Daman',     Country:'India',        Region:'APAC', Latitude:20.3974, Longitude:72.8328, Utilization_Pct:0.79, OEE_Pct:0.76, YTD_Revenue_MUSD:13.9 },
+  { PlantID:'P007', PlantName:'Jeddah Plant',    City:'Jeddah',    Country:'Saudi Arabia', Region:'MEA',  Latitude:21.4858, Longitude:39.1925, Utilization_Pct:0.88, OEE_Pct:0.84, YTD_Revenue_MUSD:22.3 },
+  { PlantID:'P008', PlantName:'Riyadh Plant',    City:'Riyadh',    Country:'Saudi Arabia', Region:'MEA',  Latitude:24.6877, Longitude:46.7219, Utilization_Pct:0.72, OEE_Pct:0.69, YTD_Revenue_MUSD:16.1 },
+  { PlantID:'P009', PlantName:'Barcelona Plant', City:'Barcelona', Country:'Spain',        Region:'EMEA', Latitude:41.3851, Longitude:2.1734,  Utilization_Pct:0.85, OEE_Pct:0.86, YTD_Revenue_MUSD:27.4 },
+  { PlantID:'P010', PlantName:'Madrid Plant',    City:'Madrid',    Country:'Spain',        Region:'EMEA', Latitude:40.4168, Longitude:-3.7038, Utilization_Pct:0.90, OEE_Pct:0.83, YTD_Revenue_MUSD:21.7 },
+  { PlantID:'P011', PlantName:'Valencia Plant',  City:'Valencia',  Country:'Spain',        Region:'EMEA', Latitude:39.4699, Longitude:-0.3763, Utilization_Pct:0.88, OEE_Pct:0.79, YTD_Revenue_MUSD:15.2 },
+  { PlantID:'P012', PlantName:'Seville Plant',   City:'Seville',   Country:'Spain',        Region:'EMEA', Latitude:37.3891, Longitude:-5.9845, Utilization_Pct:0.81, OEE_Pct:0.77, YTD_Revenue_MUSD:17.8 }
+];
+
+var canvas   = document.getElementById('globe');
+var ctx      = canvas.getContext('2d');
+var tooltip  = document.getElementById('tooltip');
+var rotation = 0.4;
+var tilt     = 0.3;
+var dragging = false;
+var prev     = { x:0, y:0 };
+var selected = null;
+var hovered  = null;
+var pulseT   = 0;
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+function getColor(u) {
+  return u >= 0.88 ? '#10b981' : u >= 0.75 ? '#f59e0b' : '#ef4444';
+}
+
+function project(lat, lng) {
+  var lo  = lng * Math.PI / 180;
+  var la  = lat * Math.PI / 180;
+  var cx  = canvas.width  / 2;
+  var cy  = canvas.height / 2;
+  var R   = Math.min(canvas.width, canvas.height) * 0.36;
+  var x3  = Math.cos(la) * Math.sin(lo + rotation);
+  var y3  = Math.sin(la) * Math.cos(tilt) - Math.cos(la) * Math.cos(lo + rotation) * Math.sin(tilt);
+  var z3  = Math.sin(la) * Math.sin(tilt) + Math.cos(la) * Math.cos(lo + rotation) * Math.cos(tilt);
+  return { x: cx + x3*R, y: cy - y3*R, z: z3, R: R, cx: cx, cy: cy };
+}
+
+function drawGlobe() {
+  var W  = canvas.width;
+  var H  = canvas.height;
+  var cx = W/2, cy = H/2;
+  var R  = Math.min(W,H) * 0.36;
+
+  ctx.clearRect(0,0,W,H);
+
+  // Deep space background
+  ctx.fillStyle = '#0B1929';
+  ctx.fillRect(0,0,W,H);
+
+  // Stars
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  var stars = [[120,80],[340,50],[560,120],[780,40],[950,160],[80,300],[200,450],
+               [500,380],[700,280],[900,350],[150,550],[450,520],[750,480],[980,500]];
+  for (var s=0;s<stars.length;s++) {
+    ctx.beginPath();
+    ctx.arc(stars[s][0]*W/1000, stars[s][1]*H/600, 0.8, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  // Atmosphere
+  var atm = ctx.createRadialGradient(cx,cy,R*0.92,cx,cy,R*1.18);
+  atm.addColorStop(0,'rgba(59,130,246,0.35)');
+  atm.addColorStop(1,'rgba(59,130,246,0)');
+  ctx.beginPath(); ctx.arc(cx,cy,R*1.18,0,Math.PI*2);
+  ctx.fillStyle = atm; ctx.fill();
+
+  // Ocean
+  var ocean = ctx.createRadialGradient(cx-R*0.25,cy-R*0.25,R*0.05,cx,cy,R);
+  ocean.addColorStop(0,'#2563a8');
+  ocean.addColorStop(0.5,'#1a4a7a');
+  ocean.addColorStop(1,'#0a1f3d');
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2);
+  ctx.fillStyle = ocean; ctx.fill();
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(100,160,255,0.07)';
+  ctx.lineWidth   = 0.5;
+  for (var lat=-60;lat<=60;lat+=30) {
+    ctx.beginPath(); var f=true;
+    for (var ln=-180;ln<=180;ln+=4) {
+      var p=project(lat,ln);
+      if(p.z>0){if(f){ctx.moveTo(p.x,p.y);f=false;}else ctx.lineTo(p.x,p.y);}else f=true;
+    } ctx.stroke();
+  }
+  for (var ln2=-180;ln2<180;ln2+=30) {
+    ctx.beginPath(); var f2=true;
+    for (var la2=-85;la2<=85;la2+=4) {
+      var p2=project(la2,ln2);
+      if(p2.z>0){if(f2){ctx.moveTo(p2.x,p2.y);f2=false;}else ctx.lineTo(p2.x,p2.y);}else f2=true;
+    } ctx.stroke();
+  }
+
+  // Land masses
+  var lands = [
+    // India
+    [[8,68],[8,80],[14,80],[14,77],[20,77],[20,73],[22,73],[22,69],[28,72],[28,78],[36,74],[36,68]],
+    // Saudi Arabia + Middle East
+    [[15,37],[12,45],[15,52],[22,59],[26,57],[30,49],[32,44],[30,38],[24,38]],
+    // Iberian Peninsula (Spain/Portugal)
+    [[36,-9],[36,3],[44,3],[44,-2],[42,-9]],
+    // Western Europe
+    [[44,3],[44,8],[47,8],[48,16],[54,10],[56,10],[58,5],[56,-3],[50,-5],[48,-5],[44,3]],
+    // Africa
+    [[37,10],[37,-5],[30,-10],[15,-18],[5,-15],[0,-8],[0,10],[-5,12],[-15,12],[-25,15],
+     [-35,18],[-35,25],[-30,32],[-20,35],[-10,40],[0,42],[5,42],[10,45],[15,42],[20,38],[25,38],[30,32],[37,10]],
+    // North America
+    [[25,-80],[25,-90],[30,-98],[30,-118],[40,-125],[48,-125],[60,-140],[70,-140],[70,-65],[60,-65],[50,-55],[45,-65],[40,-70],[35,-75],[25,-80]],
+    // South America
+    [[12,-72],[10,-62],[0,-52],[-10,-38],[-20,-42],[-35,-58],[-55,-68],[-55,-74],[-40,-74],[-20,-70],[0,-78],[10,-76],[12,-72]],
+    // East Asia
+    [[20,110],[20,122],[25,122],[30,122],[35,120],[40,122],[42,132],[48,136],[52,142],[55,135],[50,128],[45,122],[42,118],[35,108],[25,100],[20,100],[20,110]],
+    // Australia
+    [[-38,146],[-38,136],[-32,126],[-22,114],[-18,122],[-14,130],[-12,136],[-14,142],[-20,148],[-28,154],[-38,150],[-38,146]],
+    // Russia/Central Asia
+    [[50,40],[50,60],[45,60],[40,52],[38,46],[40,40],[50,40]],
+    [[55,40],[55,100],[60,100],[65,80],[68,60],[65,40],[55,40]],
+    [[60,100],[55,130],[50,140],[56,160],[68,180],[72,160],[75,130],[72,100],[65,100],[60,100]]
+  ];
+
+  ctx.fillStyle = 'rgba(45,100,65,0.6)';
+  for (var r=0;r<lands.length;r++) {
+    ctx.beginPath();
+    var started = false;
+    var pts = lands[r];
+    for (var i=0;i<pts.length;i++) {
+      var pp = project(pts[i][0], pts[i][1]);
+      if (pp.z > 0) {
+        if (!started) { ctx.moveTo(pp.x,pp.y); started=true; }
+        else ctx.lineTo(pp.x,pp.y);
+      } else { if (started) { ctx.closePath(); ctx.fill(); started=false; ctx.beginPath(); } }
+    }
+    if (started) { ctx.closePath(); ctx.fill(); }
+  }
+
+  // Collect visible markers for hit testing
+  var visible = [];
+  for (var pi=0;pi<PLANTS.length;pi++) {
+    var pl  = PLANTS[pi];
+    var pos = project(pl.Latitude, pl.Longitude);
+    if (pos.z > 0.05) visible.push({ plant:pl, pos:pos });
+  }
+
+  // Draw markers
+  for (var vi=0;vi<visible.length;vi++) {
+    var pl2  = visible[vi].plant;
+    var pos2 = visible[vi].pos;
+    var col  = getColor(pl2.Utilization_Pct);
+    var isSel = selected === pl2.PlantID;
+    var isHov = hovered  === pl2.PlantID;
+    var sz    = isSel ? 9 : isHov ? 8 : 6;
+
+    // Pulse ring
+    if (isSel) {
+      var pulse = 1 + 0.4 * Math.sin(pulseT);
+      ctx.beginPath();
+      ctx.arc(pos2.x, pos2.y, sz*pulse*2.2, 0, Math.PI*2);
+      ctx.strokeStyle = col;
+      ctx.lineWidth   = 1.5;
+      ctx.globalAlpha = 0.35;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Shadow
+    ctx.beginPath();
+    ctx.arc(pos2.x+1, pos2.y+1, sz*0.6, 0, Math.PI*2);
+    ctx.fillStyle   = 'rgba(0,0,0,0.4)';
+    ctx.fill();
+
+    // Spike body
+    ctx.beginPath();
+    ctx.moveTo(pos2.x, pos2.y - sz*2.2);
+    ctx.lineTo(pos2.x - sz*0.75, pos2.y + sz*0.3);
+    ctx.lineTo(pos2.x + sz*0.75, pos2.y + sz*0.3);
+    ctx.closePath();
+    ctx.fillStyle = col;
+    ctx.fill();
+
+    // White tip dot
+    ctx.beginPath();
+    ctx.arc(pos2.x, pos2.y - sz*2.2, sz*0.38, 0, Math.PI*2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+
+    // Base dot
+    ctx.beginPath();
+    ctx.arc(pos2.x, pos2.y, sz*0.55, 0, Math.PI*2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  }
+
+  // Globe rim
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2);
+  ctx.strokeStyle = 'rgba(59,130,246,0.25)';
+  ctx.lineWidth   = 1.5; ctx.stroke();
+
+  // Shine
+  var shine = ctx.createRadialGradient(cx-R*0.38,cy-R*0.38,0,cx-R*0.1,cy-R*0.1,R*0.75);
+  shine.addColorStop(0,'rgba(255,255,255,0.16)');
+  shine.addColorStop(0.5,'rgba(255,255,255,0.03)');
+  shine.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2);
+  ctx.fillStyle = shine; ctx.fill();
+
+  pulseT += 0.06;
+  return visible;
+}
+
+var lastVisible = [];
+
+function loop() {
+  requestAnimationFrame(loop);
+  if (!dragging) rotation += 0.004;
+  lastVisible = drawGlobe();
+}
+
+// Mouse events
+canvas.addEventListener('mousedown', function(e) {
+  dragging = true;
+  prev = { x:e.clientX, y:e.clientY };
+});
+
+canvas.addEventListener('mousemove', function(e) {
+  if (dragging) {
+    rotation += (e.clientX - prev.x) * 0.007;
+    tilt     += (e.clientY - prev.y) * 0.004;
+    tilt      = Math.max(-0.8, Math.min(0.8, tilt));
+    prev      = { x:e.clientX, y:e.clientY };
+    hovered   = null;
+    tooltip.style.display = 'none';
+    return;
+  }
+  // Hover detection
+  var hit = getHit(e.clientX, e.clientY);
+  if (hit) {
+    hovered = hit.PlantID;
+    canvas.style.cursor = 'pointer';
+  } else {
+    hovered = null;
+    canvas.style.cursor = 'grab';
+    tooltip.style.display = 'none';
+  }
+});
+
+canvas.addEventListener('mouseup',    function(){ dragging=false; });
+canvas.addEventListener('mouseleave', function(){ dragging=false; tooltip.style.display='none'; });
+
+canvas.addEventListener('click', function(e) {
+  var hit = getHit(e.clientX, e.clientY);
+  if (hit) {
+    selected = hit.PlantID;
+    showTooltip(hit, e.clientX, e.clientY);
+    // Notify parent SAC story via postMessage
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type:'plantClick', plantId:hit.PlantID, plantName:hit.PlantName }, '*');
+    }
+  } else {
+    selected = null;
+    tooltip.style.display = 'none';
+  }
+});
+
+function getHit(mx, my) {
+  var rect = canvas.getBoundingClientRect();
+  var sx   = mx - rect.left;
+  var sy   = my - rect.top;
+  for (var i=0;i<lastVisible.length;i++) {
+    var v    = lastVisible[i];
+    var dx   = sx - v.pos.x;
+    var dy   = sy - v.pos.y;
+    if (Math.sqrt(dx*dx+dy*dy) < 16) return v.plant;
+  }
+  return null;
+}
+
+function showTooltip(p, mx, my) {
+  document.getElementById('tt-name').textContent   = p.PlantName;
+  document.getElementById('tt-city').textContent   = p.City + ', ' + p.Country;
+  document.getElementById('tt-region').textContent = p.Region;
+  document.getElementById('tt-util').textContent   = Math.round(p.Utilization_Pct*100) + '%';
+  document.getElementById('tt-oee').textContent    = Math.round(p.OEE_Pct*100) + '%';
+  document.getElementById('tt-rev').textContent    = '$' + p.YTD_Revenue_MUSD.toFixed(1) + 'M';
+  var W = canvas.width, H = canvas.height;
+  var tx = mx + 16, ty = my - 10;
+  if (tx + 200 > W) tx = mx - 210;
+  if (ty + 160 > H) ty = H - 165;
+  tooltip.style.left    = tx + 'px';
+  tooltip.style.top     = ty + 'px';
+  tooltip.style.display = 'block';
+}
+
+loop();
+</script>
+</body>
+</html>
